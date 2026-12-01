@@ -690,6 +690,7 @@
 
         <div id="ownBtnWrap" class="own-btn-wrap"><button id="ownBtn" class="own-btn" data-i18n="ownShow">הצג היסטוריית בעלות</button></div>
         <div id="ownPanel" class="own-panel"></div>
+        <div id="dataNote" style="display:none;margin:10px 16px 0;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center;"></div>
 
         <div class="spec-card">
           <div class="spec" id="specHpCard"><div class="sp-ic">⚡</div><div class="sp-lbl" id="spHpLbl" data-i18n="hp">כוח סוס</div><div class="sp-val" id="sHp">אין נתון</div></div>
@@ -1104,6 +1105,7 @@
     expired: ['פג תוקף', 'Expired'],
     ownShow: ['הצג היסטוריית בעלות', 'Show ownership history'],
     ownHide: ['הסתר היסטוריית בעלות', 'Hide ownership history'],
+    dataNote: ['ק"מ נוכחי ויד הרכב אינם מופיעים במאגרי משרד התחבורה הפתוחים (gov.il), ולכן אין אפשרות להציגם באפליקציה. הנתונים המוצגים מגיעים ישירות מהמאגרים האלה.', 'Current mileage and ownership hand are not published in the Ministry of Transport open datasets (gov.il), so the app cannot display them. The data shown comes directly from those datasets.'],
     hp: ['כוח סוס', 'Horsepower'],
     hpPetrol: ['כ"ס (בנזין)', 'HP (petrol)'],
     hpCombined: ['כ"ס משולב', 'Combined HP'],
@@ -1987,6 +1989,27 @@
   }
 
   function updateCyberCard(d, plate, perf, activeHp) {
+    // הודעה לפי הנתונים החסרים: ק"מ נוכחי ו/או יד הרכב (מספר בעלים)
+    (function updateDataNote() {
+      const note = document.getElementById('dataNote');
+      if (!note) return;
+      const en = document.documentElement.lang === 'en';
+      const kmMissing = d.kmLive == null;
+      const handMissing = !d.owners;
+      let msg = '';
+      if (kmMissing && handMissing) {
+        msg = en ? 'There is no current mileage or ownership hand data for this vehicle in the government open data sources, so the app cannot display them.'
+                 : 'אין לרכב הזה נתוני ק"מ נוכחי ויד במאגרי הנתונים הפתוחים של הממשלה, ולכן האפליקציה לא יכולה להציג אותם.';
+      } else if (kmMissing) {
+        msg = en ? 'Current mileage is not in the government open data sources, so the app cannot display it.'
+                 : 'ק"מ נוכחי לא נמצא במאגרי הנתונים הפתוחים של הממשלה, ולכן האפליקציה לא יכולה להציג אותו.';
+      } else if (handMissing) {
+        msg = en ? 'Ownership hand (number of owners) is not in the government open data sources, so the app cannot display it.'
+                 : 'יד הרכב (מספר הבעלים) לא נמצאת במאגרי הנתונים הפתוחים של הממשלה, ולכן האפליקציה לא יכולה להציג אותה.';
+      }
+      note.textContent = msg;
+      note.style.display = msg ? 'block' : 'none';
+    })();
     const brand = findBrand(d.manufacturer, d.model);
     const logoSrc = getLogoSrc(brand);
     const hpNum = Number(activeHp !== undefined ? activeHp : d.horsepower) || 0;
