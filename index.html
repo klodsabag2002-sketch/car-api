@@ -690,7 +690,8 @@
 
         <div id="ownBtnWrap" class="own-btn-wrap"><button id="ownBtn" class="own-btn" data-i18n="ownShow">הצג היסטוריית בעלות</button></div>
         <div id="ownPanel" class="own-panel"></div>
-        <div id="dataNote" style="display:none;margin:10px 16px 0;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center;"></div>
+        <style>@keyframes dataNotePulse{0%,100%{box-shadow:0 0 0 0 rgba(250,204,21,0)}50%{box-shadow:0 0 18px 3px rgba(250,204,21,.45)}}</style>
+        <div id="dataNote" style="display:none;margin:12px 16px 0;padding:10px 14px;border-radius:12px;border:1px solid rgba(250,204,21,.6);background:rgba(250,204,21,.09);color:#fde68a;font-size:13px;font-weight:700;line-height:1.6;text-align:center;animation:dataNotePulse 2.4s ease-in-out infinite;"></div>
 
         <div class="spec-card">
           <div class="spec" id="specHpCard"><div class="sp-ic">⚡</div><div class="sp-lbl" id="spHpLbl" data-i18n="hp">כוח סוס</div><div class="sp-val" id="sHp">אין נתון</div></div>
