@@ -1371,7 +1371,8 @@ app.get('/api/car-image/:plate', async (req, res) => {
                 kinuy = words.slice(1).join(' ') || null;
             }
         }
-        if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null });
+        const debug = { make, kinuy, degem, year, tried: [] };
+        if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null, debug: { ...debug, reason: 'missing make/model/year' } });
 
         // מנסים קודם את השם המלא (למשל "Leon" + "CUPRA"), ואם אין תמונה - את הדגם לבדו
         const candidates = [];
@@ -1383,7 +1384,8 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until) {
-                if (hit.url) return res.json({ success: true, url: hit.url });
+                if (hit.url) return res.json({ success: true, url: hit.url, debug: { ...debug, tried: [...debug.tried, { model, status: 'cache-hit' }] } });
+                debug.tried.push({ model, status: 'cache-null' });
                 continue;
             }
 
@@ -1394,23 +1396,28 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const url = j && typeof j.url === 'string' ? j.url : null;
             if (!url) {
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
+                debug.tried.push({ model, status: 'no-url', httpStatus: r.status });
                 continue;
             }
             // אם זו תמונת ההסתרה של השירות, לא מציגים כלום
             const placeholder = await getPlaceholderHash(key);
             const realHash = placeholder ? await imageHashFromUrl(url).catch(() => null) : null;
+            debug.placeholderHash = placeholder ? placeholder.slice(0, 12) : placeholder;
+            debug.imageHash = realHash ? realHash.slice(0, 12) : realHash;
             if (placeholder && realHash === placeholder) {
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + 24 * 60 * 60 * 1000 });
+                debug.tried.push({ model, status: 'placeholder' });
                 continue;
             }
             const exp = signedUrlExpiryMs(url);
             const until = exp ? exp - 60000 : Date.now() + 60 * 60 * 1000;
             carImageCache.set(cacheKey, { url, until });
-            return res.json({ success: true, url });
+            debug.tried.push({ model, status: 'ok' });
+            return res.json({ success: true, url, debug });
         }
-        res.json({ success: true, url: null });
+        res.json({ success: true, url: null, debug });
     } catch (e) {
-        res.json({ success: true, url: null });
+        res.json({ success: true, url: null, debug: { error: String(e && e.message || e) } });
     }
 });
 
