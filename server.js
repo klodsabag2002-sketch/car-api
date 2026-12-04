@@ -1369,6 +1369,81 @@ async function saveImageToPC(fileName, buffer) {
     }
 }
 
+function buildSmartModelCandidates(make, kinuy, degem, trim) {
+    const rawList = [kinuy, degem, trim].filter(Boolean).map(s => String(s).trim());
+    if (!rawList.length) return [];
+
+    const fullText = rawList.join(' ').toUpperCase();
+    const hasAmg = /\bAMG\b/.test(fullText);
+    const hasM = /\bM[\s-]?(SPORT|PERFORMANCE|PACKAGE|LINE)?\b/.test(fullText);
+
+    // הסרת מילות רעש נפוצות של משרד התחבורה
+    const stripNoise = (str) => String(str || '')
+        .replace(/\b(4MATIC|XDRIVE|QUATTRO|ALLGRIP|4MOTION|AWD|FWD|RWD|2WD|4WD|PHEV|MHEV|HEV|HYBRID|ELECTRIC|EV|TURBO|TSI|TFSI|TDI|GDI|MPI|CVT|DSG|DCT|AUTO|LINE|EDITION|PACK|PACKAGE|STYLE|LUXURY|ELEGANCE|EXECUTIVE|PREMIUM|PRESTIGE|COMFORT|DYNAMIC|ACTIVE|ADVANCE|ADVANCED|TECH|SPORT|PLUS|PRO|MAX)\b/gi, ' ')
+        .replace(/[^\w\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const cleanedParts = rawList.map(stripNoise).filter(Boolean);
+    const primary = cleanedParts[0] || rawList[0];
+    const firstToken = primary.split(/\s+/)[0] || '';
+    const alphaPrefix = (firstToken.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
+
+    const out = [];
+    const add = (val) => {
+        const v = String(val || '').replace(/\s+/g, ' ').trim();
+        if (v && v.length >= 1 && !out.some(x => x.toLowerCase() === v.toLowerCase())) {
+            out.push(v);
+        }
+    };
+
+    // 1. התאמה חכמה למרצדס-בנץ (GLS450 AMG -> GLS-Class AMG -> GLS-Class)
+    if (make === 'Mercedes-Benz') {
+        const classLetters = ['GLA', 'GLB', 'GLC', 'GLE', 'GLS', 'CLA', 'CLS', 'CLE', 'EQA', 'EQB', 'EQC', 'EQE', 'EQS', 'SLC', 'SLK', 'SL', 'A', 'B', 'C', 'E', 'G', 'S', 'V'];
+        const matchedClass = classLetters.find(c => alphaPrefix === c || (c.length === 1 && alphaPrefix === c && /^\d/.test(firstToken.slice(1))));
+        if (matchedClass) {
+            const baseClass = `${matchedClass}-Class`;
+            if (hasAmg) add(`${baseClass} AMG`);
+            add(baseClass);
+        }
+    }
+
+    // 2. התאמה חכמה לב.מ.וו (320I -> 3 Series, X5 XDRIVE40I -> X5)
+    if (make === 'BMW') {
+        if (/^[1-8]\d{2}[A-Z]*$/i.test(firstToken)) {
+            add(`${firstToken[0]} Series`);
+        } else if (/^X[1-7]/i.test(firstToken)) {
+            add(firstToken.slice(0, 2).toUpperCase());
+        } else if (/^Z[34]/i.test(firstToken)) {
+            add(firstToken.slice(0, 2).toUpperCase());
+        } else if (/^I[34578X]/i.test(firstToken)) {
+            add(firstToken.slice(0, 2).toLowerCase());
+        }
+        if (hasM && out.length) add(`${out[0]} M`);
+    }
+
+    // 3. התאמה חכמה למאזדה (MAZDA3 -> 3, CX5 -> CX-5)
+    if (make === 'Mazda') {
+        const mNum = primary.match(/MAZDA\s*([2356])/i);
+        if (mNum) add(mNum[1]);
+        const cx = primary.match(/CX[\s-]?(\d+)/i);
+        if (cx) add(`CX-${cx[1]}`);
+    }
+
+    // 4. התאמה חכמה ללקסוס (RX350H -> RX, NX300 -> NX)
+    if (make === 'Lexus' && /^(UX|NX|RX|GX|LX|IS|ES|GS|LS|RC|LC)\d+/i.test(firstToken)) {
+        add(firstToken.slice(0, 2).toUpperCase());
+    }
+
+    // 5. כללי לכל הרכבים: הדגם הנקי המלא, ואחריו המילה הראשונה הנקייה (למשל "Leon" מתוך "Leon FR")
+    add(primary);
+    if (firstToken && firstToken.length >= 2) add(firstToken);
+    if (kinuy) add(kinuy);
+
+    // מגבילים ל-3 מועמדים הכי מדויקים כדי לשמור על מכסת הקריאות
+    return out.slice(0, 3);
+}
+
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
     const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
@@ -1389,6 +1464,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
         }
         let kinuy = toText(car.kinuy_mishari);
         const degem = toText(car.degem_nm);
+        const trim = toText(car.ramat_gimur);
         const year = toText(car.shnat_yitzur);
 
         if (kinuy) {
@@ -1404,14 +1480,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             return res.json({ success: true, url: null });
         }
 
-        const candidates = [];
-        if (kinuy && degem && !kinuy.toUpperCase().includes(degem.toUpperCase())) candidates.push(`${kinuy} ${degem}`);
-        const trim = toText(car.ramat_gimur);
-        if (kinuy && trim && !kinuy.toUpperCase().includes(trim.toUpperCase())) candidates.push(`${kinuy} ${trim}`);
-        if (trim) candidates.push(trim);
-        if (kinuy) candidates.push(kinuy);
-        if (degem && degem !== kinuy) candidates.push(degem);
-
+        const candidates = buildSmartModelCandidates(make, kinuy, degem, trim);
         const cleanSlug = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
         // שלב 1: בדיקה אם אחת הווריאציות כבר שמורה בזיכרון או במחשב הביתי (0 קריאות API!)
@@ -1420,6 +1489,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until && hit.url) {
+                console.log(`[CAR IMAGE HIT] memory_cache: ${fileName}`);
                 return res.json({ success: true, url: hit.url, source: 'memory_cache' });
             }
 
@@ -1427,6 +1497,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
                 const localImageUrl = `${homeBase}/images/${fileName}`;
                 const pcCheck = await fetch(localImageUrl, { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => null);
                 if (pcCheck && pcCheck.ok) {
+                    console.log(`[CAR IMAGE HIT] home_pc_cache: ${fileName}`);
                     carImageCache.set(cacheKey, { url: localImageUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
                     return res.json({ success: true, url: localImageUrl, source: 'home_pc_cache' });
                 }
@@ -1440,6 +1511,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             if (hit && Date.now() < hit.until && !hit.url) continue;
 
             countCarImageCall();
+            console.log(`[CAR IMAGE QUERY] make="${make}" model="${model}" year="${year}"`);
             const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
             const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
             const j = r.ok ? await r.json() : null;
@@ -1461,6 +1533,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const realHash = placeholder ? await imageHashFromBuffer(imgBuffer) : null;
 
             if (placeholder && realHash === placeholder) {
+                console.log(`[CAR IMAGE PLACEHOLDER] דולג: ${make} ${model} ${year}`);
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + 24 * 60 * 60 * 1000 });
                 continue;
             }
@@ -1473,6 +1546,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             return res.json({ success: true, url: finalUrl, source: savedUrl ? 'saved_to_pc' : 'signed_url' });
         }
 
+        console.log(`[CAR IMAGE MISS] לא נמצאה תמונה עבור ${plate} (${make} | ${candidates.join(', ')})`);
         res.json({ success: true, url: null });
     } catch (e) {
         console.error('[CAR IMAGE ERROR]', e.message);
