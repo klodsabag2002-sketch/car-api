@@ -1332,27 +1332,40 @@ app.get('/api/car-image/:plate', async (req, res) => {
         for (const [he, en] of Object.entries(HE_MAKE_ALIASES)) {
             if (hebMake.includes(he)) { make = en; break; }
         }
-        const model = toText(car.kinuy_mishari) || toText(car.degem_nm);
+        const kinuy = toText(car.kinuy_mishari);
+        const degem = toText(car.degem_nm);
         const year = toText(car.shnat_yitzur);
-        if (!make || !model || !year) return res.json({ success: true, url: null });
+        if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null });
 
-        const cacheKey = [make, model, year].join('|');
-        const hit = carImageCache.get(cacheKey);
-        if (hit && Date.now() < hit.until) return res.json({ success: true, url: hit.url });
+        // מנסים קודם את השם המלא (למשל "CUPRA LEON"), ואם אין תמונה - את הדגם לבדו
+        const candidates = [];
+        if (kinuy && degem && !kinuy.toUpperCase().includes(degem.toUpperCase())) candidates.push(`${kinuy} ${degem}`);
+        if (kinuy) candidates.push(kinuy);
+        if (degem && degem !== kinuy) candidates.push(degem);
 
-        countCarImageCall();
-        const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
-        const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
-        const j = r.ok ? await r.json() : null;
-        const url = j && typeof j.url === 'string' ? j.url : null;
-        if (!url) {
-            carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
-            return res.json({ success: true, url: null });
+        for (const model of candidates) {
+            const cacheKey = [make, model, year].join('|');
+            const hit = carImageCache.get(cacheKey);
+            if (hit && Date.now() < hit.until) {
+                if (hit.url) return res.json({ success: true, url: hit.url });
+                continue;
+            }
+
+            countCarImageCall();
+            const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
+            const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
+            const j = r.ok ? await r.json() : null;
+            const url = j && typeof j.url === 'string' ? j.url : null;
+            if (!url) {
+                carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
+                continue;
+            }
+            const exp = signedUrlExpiryMs(url);
+            const until = exp ? exp - 60000 : Date.now() + 60 * 60 * 1000;
+            carImageCache.set(cacheKey, { url, until });
+            return res.json({ success: true, url });
         }
-        const exp = signedUrlExpiryMs(url);
-        const until = exp ? exp - 60000 : Date.now() + 60 * 60 * 1000;
-        carImageCache.set(cacheKey, { url, until });
-        res.json({ success: true, url });
+        res.json({ success: true, url: null });
     } catch (e) {
         res.json({ success: true, url: null });
     }
