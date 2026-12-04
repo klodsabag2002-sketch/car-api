@@ -1372,6 +1372,9 @@ app.get('/api/car-image/:plate', async (req, res) => {
             }
         }
         const debug = { make, kinuy, degem, year, tried: [] };
+        debug.fields = Object.fromEntries(
+            Object.entries(car || {}).filter(([k, v]) => v !== null && v !== '')
+        );
         if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null, debug: { ...debug, reason: 'missing make/model/year' } });
 
         // מנסים קודם את השם המלא (למשל "Leon" + "CUPRA"), ואם אין תמונה - את הדגם לבדו
