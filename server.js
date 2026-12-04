@@ -1300,6 +1300,31 @@ app.get('/api/cancelled/:plate', async (req, res) => {
 const CARIMAGES_BASE = 'https://carimagesapi.com';
 const carImageCache = new Map();
 const CARIMAGE_NEG_MS = 10 * 60 * 1000;
+// תמונת הסתרה (רכב מכוסה) שהשירות מחזיר לדגם שהוא לא מכיר. שומרים את טביעת האצבע שלה פעם אחת
+let carImagePlaceholderHash = undefined; // undefined = עוד לא נבדק, null = לא נמצאה
+async function imageHashFromUrl(url) {
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) return null;
+    return require('crypto').createHash('sha256').update(buf).digest('hex');
+}
+async function getPlaceholderHash(key) {
+    if (carImagePlaceholderHash !== undefined) return carImagePlaceholderHash;
+    try {
+        const qs = new URLSearchParams({ api_key: key, make: 'Seat', model: 'NOSUCHMODEL0000', year: '2000' }).toString();
+        const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
+        const j = r.ok ? await r.json() : null;
+        if (j && typeof j.url === 'string') {
+            carImagePlaceholderHash = await imageHashFromUrl(j.url);
+        } else {
+            carImagePlaceholderHash = null;
+        }
+    } catch (e) {
+        return null; // לא קובעים עדיין, ננסה שוב בבקשה הבאה
+    }
+    return carImagePlaceholderHash;
+}
 let carImageCalls = { month: '', count: 0 };
 
 function countCarImageCall() {
@@ -1332,12 +1357,23 @@ app.get('/api/car-image/:plate', async (req, res) => {
         for (const [he, en] of Object.entries(HE_MAKE_ALIASES)) {
             if (hebMake.includes(he)) { make = en; break; }
         }
-        const kinuy = toText(car.kinuy_mishari);
+        let kinuy = toText(car.kinuy_mishari);
         const degem = toText(car.degem_nm);
         const year = toText(car.shnat_yitzur);
+
+        // אם השם המסחרי באנגלית מתחיל בשם יצרן באנגלית (למשל "CUPRA LEON"), לוקחים את היצרן מהשם האנגלי
+        if (kinuy) {
+            const englishMakes = [...new Set(Object.values(HE_MAKE_ALIASES))];
+            const words = kinuy.trim().split(/\s+/);
+            const hit = englishMakes.find(m => m.toUpperCase() === words[0].toUpperCase());
+            if (hit) {
+                make = hit;
+                kinuy = words.slice(1).join(' ') || null;
+            }
+        }
         if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null });
 
-        // מנסים קודם את השם המלא (למשל "CUPRA LEON"), ואם אין תמונה - את הדגם לבדו
+        // מנסים קודם את השם המלא (למשל "Leon" + "CUPRA"), ואם אין תמונה - את הדגם לבדו
         const candidates = [];
         if (kinuy && degem && !kinuy.toUpperCase().includes(degem.toUpperCase())) candidates.push(`${kinuy} ${degem}`);
         if (kinuy) candidates.push(kinuy);
@@ -1358,6 +1394,13 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const url = j && typeof j.url === 'string' ? j.url : null;
             if (!url) {
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
+                continue;
+            }
+            // אם זו תמונת ההסתרה של השירות, לא מציגים כלום
+            const placeholder = await getPlaceholderHash(key);
+            const realHash = placeholder ? await imageHashFromUrl(url).catch(() => null) : null;
+            if (placeholder && realHash === placeholder) {
+                carImageCache.set(cacheKey, { url: null, until: Date.now() + 24 * 60 * 60 * 1000 });
                 continue;
             }
             const exp = signedUrlExpiryMs(url);
