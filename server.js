@@ -1380,6 +1380,9 @@ app.get('/api/car-image/:plate', async (req, res) => {
         // מנסים קודם את השם המלא (למשל "Leon" + "CUPRA"), ואם אין תמונה - את הדגם לבדו
         const candidates = [];
         if (kinuy && degem && !kinuy.toUpperCase().includes(degem.toUpperCase())) candidates.push(`${kinuy} ${degem}`);
+        const trim = toText(car.ramat_gimur);
+        if (kinuy && trim && !kinuy.toUpperCase().includes(trim.toUpperCase())) candidates.push(`${kinuy} ${trim}`);
+        if (trim) candidates.push(trim);
         if (kinuy) candidates.push(kinuy);
         if (degem && degem !== kinuy) candidates.push(degem);
 
