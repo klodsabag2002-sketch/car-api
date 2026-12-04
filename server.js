@@ -1295,7 +1295,7 @@ app.get('/api/cancelled/:plate', async (req, res) => {
     }
 });
 
-// ---------- תמונת רכב (שמירה אוטומטית ב-GitHub: lohit-images) ----------
+// ---------- תמונת רכב (שמירה אוטומטית ב-GitHub: car-api/images) ----------
 const CARIMAGES_BASE = 'https://carimagesapi.com';
 const carImageCache = new Map();
 const CARIMAGE_NEG_MS = 10 * 60 * 1000;
@@ -1337,21 +1337,28 @@ function countCarImageCall() {
 }
 
 async function saveImageToGitHub(filePath, buffer, commitMessage) {
-    const token = process.env.IMAGES_GITHUB_TOKEN;
-    const owner = process.env.GITHUB_OWNER || 'klodsabag2002-sketch';
-    const repo = process.env.GITHUB_REPO || 'lohit-images';
-    if (!token) return false;
+    const token = process.env.IMAGES_GITHUB_TOKEN || process.env.GITHUB_TOKEN;
+    const owner = (process.env.GITHUB_OWNER || 'klodsabag2002-sketch').trim();
+    const repo = (process.env.GITHUB_REPO || 'car-api').trim();
+    if (!token) {
+        console.error('[GITHUB SAVE] חסר טוקן ב-Environment');
+        return false;
+    }
 
     const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
     const headers = {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': `Bearer ${token.trim()}`,
+        'Accept': 'application/vnd.github+json',
         'Content-Type': 'application/json',
         'User-Agent': 'Lohit-App'
     };
 
     try {
         const check = await fetch(apiUrl, { headers });
-        if (check.ok) return true;
+        if (check.ok) {
+            console.log(`[GITHUB SAVE] הקובץ כבר קיים: ${owner}/${repo}/${filePath}`);
+            return true;
+        }
 
         const putRes = await fetch(apiUrl, {
             method: 'PUT',
@@ -1361,7 +1368,13 @@ async function saveImageToGitHub(filePath, buffer, commitMessage) {
                 content: buffer.toString('base64')
             })
         });
-        return putRes.ok;
+        if (!putRes.ok) {
+            const errText = await putRes.text();
+            console.error(`[GITHUB PUT FAIL] ${putRes.status} (${owner}/${repo}/${filePath}):`, errText);
+            return false;
+        }
+        console.log(`[GITHUB SAVE OK] נשמר בהצלחה: ${owner}/${repo}/${filePath}`);
+        return true;
     } catch (e) {
         console.error('[GITHUB SAVE ERROR]', e.message);
         return false;
@@ -1371,8 +1384,8 @@ async function saveImageToGitHub(filePath, buffer, commitMessage) {
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
     const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
-    const owner = process.env.GITHUB_OWNER || 'klodsabag2002-sketch';
-    const repo = process.env.GITHUB_REPO || 'lohit-images';
+    const owner = (process.env.GITHUB_OWNER || 'klodsabag2002-sketch').trim();
+    const repo = (process.env.GITHUB_REPO || 'car-api').trim();
 
     if (!key || plate.length < 5 || plate.length > 9 || Number(plate) === 0) {
         return res.json({ success: true, url: null });
@@ -1432,7 +1445,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
             }
         }
 
-        // שלב 2: אם לא קיים ב-GitHub - פונים ל-CarImagesAPI ושומרים אוטומטית ב-lohit-images
+        // שלב 2: אם לא קיים ב-GitHub - פונים ל-CarImagesAPI ושומרים אוטומטית ב-GitHub
         for (const model of candidates) {
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
