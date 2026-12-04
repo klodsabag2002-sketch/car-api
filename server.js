@@ -1386,8 +1386,16 @@ app.get('/api/car-image/:plate', async (req, res) => {
         if (kinuy) candidates.push(kinuy);
         if (degem && degem !== kinuy) candidates.push(degem);
 
+        // זווית וצבע אופציונליים (רק ערכים מותרים)
+        const CI_VIEWS = ['front34', 'front', 'side', 'rear34', 'rear', 'front34-r', 'side-r', 'rear34-r'];
+        const CI_COLORS = ['silver', 'black', 'grey', 'blue', 'red', 'white'];
+        const reqView = CI_VIEWS.includes(req.query.view) ? req.query.view : null;
+        const reqColor = CI_COLORS.includes(req.query.color) ? req.query.color : null;
+        debug.view = reqView;
+        debug.color = reqColor;
+
         for (const model of candidates) {
-            const cacheKey = [make, model, year].join('|');
+            const cacheKey = [make, model, year, reqView || '', reqColor || ''].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until) {
                 if (hit.url) return res.json({ success: true, url: hit.url, debug: { ...debug, tried: [...debug.tried, { model, status: 'cache-hit' }] } });
@@ -1396,7 +1404,10 @@ app.get('/api/car-image/:plate', async (req, res) => {
             }
 
             countCarImageCall();
-            const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
+            const qsObj = { api_key: key, make, model, year };
+            if (reqView) qsObj.view = reqView;
+            if (reqColor) qsObj.color = reqColor;
+            const qs = new URLSearchParams(qsObj).toString();
             const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
             const j = r.ok ? await r.json() : null;
             const url = j && typeof j.url === 'string' ? j.url : null;
