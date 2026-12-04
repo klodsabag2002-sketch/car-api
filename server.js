@@ -1467,6 +1467,12 @@ app.get('/api/car-image/:plate', async (req, res) => {
         const trim = toText(car.ramat_gimur);
         const year = toText(car.shnat_yitzur);
 
+        // אם השם המסחרי (כמו LEON) חסר ברשומת הרכב הראשית, מושכים אותו מטבלת הדגמים
+        if (!kinuy) {
+            const modelRow = await findModelRow(car);
+            if (modelRow) kinuy = toText(modelRow.kinuy_mishari);
+        }
+
         if (kinuy) {
             const englishMakes = [...new Set(Object.values(HE_MAKE_ALIASES))];
             const words = kinuy.trim().split(/\s+/);
