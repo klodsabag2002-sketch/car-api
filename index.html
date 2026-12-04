@@ -566,6 +566,11 @@
   @keyframes tlDraw { from { transform:scaleY(0); } to { transform:scaleY(1); } }
   @keyframes tlPulse { 0% { box-shadow:0 0 0 0 rgba(34,197,94,.6); } 100% { box-shadow:0 0 0 9px rgba(34,197,94,0); } }
   @media (prefers-reduced-motion: reduce) { .tl-item, .tl-line, .tl-dot-now { animation:none; } }
+  .car-photo-wrap { display: none; margin: 14px auto 0; width: 100%; max-width: 340px; height: 180px; border-radius: 16px; overflow: hidden; background: rgba(15,23,42,.6); border: 1px solid rgba(56,189,248,.18); }
+  .car-photo-wrap.show { display: block; }
+  .car-photo-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .hero.has-car-photo .logo-3d-scene { width: 72px; height: 72px; margin: 8px auto 4px; }
+  .hero.has-car-photo .brand-logo-container { width: 68px; height: 68px; padding: 8px; }
 </style>
 <link rel="stylesheet" href="accessibility.css">
 </head>
@@ -677,6 +682,7 @@
           </div>
         </div>
         <div class="spin-hint" data-i18n="spinHint">גרור את הלוגו לסיבוב</div>
+        <div id="carPhotoWrap" class="car-photo-wrap"><img id="carPhoto" alt=""></div>
         <div class="car-name"><span id="heroName"></span></div>
         <div class="car-trim" id="heroTrim"></div>
 
@@ -2838,6 +2844,27 @@
   $('recallPlateInput').addEventListener('input', e => { e.target.value = formatPlate(e.target.value); });
   $('recallPlateInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchRecallPlate(); });
 
+  /* ================= תמונת רכב (דרך השרת) ================= */
+  async function fetchCarImageUrl(plate) {
+    try {
+      const r = await fetch(API_BASE + '/api/car-image/' + encodeURIComponent(plate));
+      const j = await r.json();
+      return j && j.success && j.url ? j.url : null;
+    } catch (e) { return null; }
+  }
+  function showCarPhoto(url) {
+    const wrap = $('carPhotoWrap'), img = $('carPhoto'), hero = $('hero');
+    if (!url) {
+      wrap.classList.remove('show');
+      hero.classList.remove('has-car-photo');
+      img.removeAttribute('src');
+      return;
+    }
+    img.onload = () => { wrap.classList.add('show'); hero.classList.add('has-car-photo'); };
+    img.onerror = () => { wrap.classList.remove('show'); hero.classList.remove('has-car-photo'); };
+    img.src = url;
+  }
+
   async function searchCar() {
     hunterPing();
     const plate = $('plateInput').value.replace(/\D/g, '');
@@ -2855,10 +2882,12 @@
     $('phevRevealBtn').style.display = 'none';
     setupCopyButton(null);
     closeOwnPanel();
+    showCarPhoto(null);
     currentPlate = ''; currentCarData = null; isShowingCombinedHp = false;
 
     if (plate.length < 6) { err.textContent = t('errPlateLen'); err.style.display = 'block'; return; }
 
+    const photoPromise = fetchCarImageUrl(plate);
     loader.textContent = t('loading');
     loader.style.display = 'block';
     btn.disabled = true;
@@ -2926,6 +2955,7 @@
 
       triggerTransition(brand, d.manufacturer, async () => {
         await showBrand(d.manufacturer, brand);
+        showCarPhoto(await photoPromise);
         const kmNow = d.kmLive != null ? d.kmLive : d.kmSinceTest;
         if (kmNow != null) {
           const kmLabel = d.kmLive != null ? t('kmLive') : t('kmSince');
