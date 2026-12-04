@@ -1295,20 +1295,17 @@ app.get('/api/cancelled/:plate', async (req, res) => {
     }
 });
 
-// ---------- תמונת רכב (carimagesapi, כתובת חתומה) ----------
-// השרת שומר בזיכרון רק את הכתובת החתומה, עד שהיא פוגה. התמונה עצמה לא נשמרת אצלנו.
+// ---------- תמונת רכב (שמירה אוטומטית ב-GitHub: lohit-images) ----------
 const CARIMAGES_BASE = 'https://carimagesapi.com';
 const carImageCache = new Map();
 const CARIMAGE_NEG_MS = 10 * 60 * 1000;
-// תמונת הסתרה (רכב מכוסה) שהשירות מחזיר לדגם שהוא לא מכיר. שומרים את טביעת האצבע שלה פעם אחת
-let carImagePlaceholderHash = undefined; // undefined = עוד לא נבדק, null = לא נמצאה
-async function imageHashFromUrl(url) {
-    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(5000) });
-    if (!r.ok) return null;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length) return null;
+let carImagePlaceholderHash = undefined;
+
+async function imageHashFromBuffer(buf) {
+    if (!buf || !buf.length) return null;
     return require('crypto').createHash('sha256').update(buf).digest('hex');
 }
+
 async function getPlaceholderHash(key) {
     if (carImagePlaceholderHash !== undefined) return carImagePlaceholderHash;
     try {
@@ -1316,34 +1313,67 @@ async function getPlaceholderHash(key) {
         const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
         const j = r.ok ? await r.json() : null;
         if (j && typeof j.url === 'string') {
-            carImagePlaceholderHash = await imageHashFromUrl(j.url);
+            const imgRes = await fetch(j.url, { redirect: 'follow', signal: AbortSignal.timeout(5000) });
+            if (imgRes.ok) {
+                carImagePlaceholderHash = await imageHashFromBuffer(Buffer.from(await imgRes.arrayBuffer()));
+            }
         } else {
             carImagePlaceholderHash = null;
         }
     } catch (e) {
-        return null; // לא קובעים עדיין, ננסה שוב בבקשה הבאה
+        return null;
     }
     return carImagePlaceholderHash;
 }
-let carImageCalls = { month: '', count: 0 };
 
+let carImageCalls = { month: '', count: 0 };
 function countCarImageCall() {
     const month = new Date().toISOString().slice(0, 7);
     if (carImageCalls.month !== month) carImageCalls = { month, count: 0 };
     carImageCalls.count++;
     if (carImageCalls.count % 100 === 0) {
-        console.log(`[CAR IMAGE] קריאות לספק החודש (לפי השרת): ${carImageCalls.count} מתוך 5000`);
+        console.log(`[CAR IMAGE] קריאות לספק החודש: ${carImageCalls.count} מתוך 5000`);
     }
 }
 
-function signedUrlExpiryMs(url) {
-    const m = /[?&]expires=(\d+)/.exec(url);
-    return m ? Number(m[1]) * 1000 : null;
+async function saveImageToGitHub(filePath, buffer, commitMessage) {
+    const token = process.env.IMAGES_GITHUB_TOKEN;
+    const owner = process.env.GITHUB_OWNER || 'klodsabag2002-sketch';
+    const repo = process.env.GITHUB_REPO || 'lohit-images';
+    if (!token) return false;
+
+    const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
+    const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Lohit-App'
+    };
+
+    try {
+        const check = await fetch(apiUrl, { headers });
+        if (check.ok) return true;
+
+        const putRes = await fetch(apiUrl, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+                message: commitMessage,
+                content: buffer.toString('base64')
+            })
+        });
+        return putRes.ok;
+    } catch (e) {
+        console.error('[GITHUB SAVE ERROR]', e.message);
+        return false;
+    }
 }
 
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
-    const key = process.env.CARIMAGES_KEY;
+    const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
+    const owner = process.env.GITHUB_OWNER || 'klodsabag2002-sketch';
+    const repo = process.env.GITHUB_REPO || 'lohit-images';
+
     if (!key || plate.length < 5 || plate.length > 9 || Number(plate) === 0) {
         return res.json({ success: true, url: null });
     }
@@ -1361,7 +1391,6 @@ app.get('/api/car-image/:plate', async (req, res) => {
         const degem = toText(car.degem_nm);
         const year = toText(car.shnat_yitzur);
 
-        // אם השם המסחרי באנגלית מתחיל בשם יצרן באנגלית (למשל "CUPRA LEON"), לוקחים את היצרן מהשם האנגלי
         if (kinuy) {
             const englishMakes = [...new Set(Object.values(HE_MAKE_ALIASES))];
             const words = kinuy.trim().split(/\s+/);
@@ -1371,13 +1400,10 @@ app.get('/api/car-image/:plate', async (req, res) => {
                 kinuy = words.slice(1).join(' ') || null;
             }
         }
-        const debug = { make, kinuy, degem, year, tried: [] };
-        debug.fields = Object.fromEntries(
-            Object.entries(car || {}).filter(([k, v]) => v !== null && v !== '')
-        );
-        if (!make || (!kinuy && !degem) || !year) return res.json({ success: true, url: null, debug: { ...debug, reason: 'missing make/model/year' } });
+        if (!make || (!kinuy && !degem) || !year) {
+            return res.json({ success: true, url: null });
+        }
 
-        // מנסים קודם את השם המלא (למשל "Leon" + "CUPRA"), ואם אין תמונה - את הדגם לבדו
         const candidates = [];
         if (kinuy && degem && !kinuy.toUpperCase().includes(degem.toUpperCase())) candidates.push(`${kinuy} ${degem}`);
         const trim = toText(car.ramat_gimur);
@@ -1386,44 +1412,73 @@ app.get('/api/car-image/:plate', async (req, res) => {
         if (kinuy) candidates.push(kinuy);
         if (degem && degem !== kinuy) candidates.push(degem);
 
+        const cleanSlug = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+        // שלב 1: בדיקה אם אחת הווריאציות כבר שמורה ב-GitHub (0 קריאות API!)
+        for (const model of candidates) {
+            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
+            const rawGithubUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/images/${fileName}`;
+
+            const cacheKey = [make, model, year].join('|');
+            const hit = carImageCache.get(cacheKey);
+            if (hit && Date.now() < hit.until && hit.url) {
+                return res.json({ success: true, url: hit.url, source: 'memory_cache' });
+            }
+
+            const ghCheck = await fetch(rawGithubUrl, { method: 'HEAD' }).catch(() => null);
+            if (ghCheck && ghCheck.ok) {
+                carImageCache.set(cacheKey, { url: rawGithubUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
+                return res.json({ success: true, url: rawGithubUrl, source: 'github_cache' });
+            }
+        }
+
+        // שלב 2: אם לא קיים ב-GitHub - פונים ל-CarImagesAPI ושומרים אוטומטית ב-lohit-images
         for (const model of candidates) {
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
-            if (hit && Date.now() < hit.until) {
-                if (hit.url) return res.json({ success: true, url: hit.url, debug: { ...debug, tried: [...debug.tried, { model, status: 'cache-hit' }] } });
-                debug.tried.push({ model, status: 'cache-null' });
-                continue;
-            }
+            if (hit && Date.now() < hit.until && !hit.url) continue;
 
             countCarImageCall();
             const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
             const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
             const j = r.ok ? await r.json() : null;
-            const url = j && typeof j.url === 'string' ? j.url : null;
-            if (!url) {
+            const signedUrl = j && typeof j.url === 'string' ? j.url : null;
+
+            if (!signedUrl) {
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
-                debug.tried.push({ model, status: 'no-url', httpStatus: r.status });
                 continue;
             }
-            // אם זו תמונת ההסתרה של השירות, לא מציגים כלום
+
+            const imgRes = await fetch(signedUrl, { redirect: 'follow', signal: AbortSignal.timeout(6000) }).catch(() => null);
+            if (!imgRes || !imgRes.ok) {
+                carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
+                continue;
+            }
+
+            const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
             const placeholder = await getPlaceholderHash(key);
-            const realHash = placeholder ? await imageHashFromUrl(url).catch(() => null) : null;
-            debug.placeholderHash = placeholder ? placeholder.slice(0, 12) : placeholder;
-            debug.imageHash = realHash ? realHash.slice(0, 12) : realHash;
+            const realHash = placeholder ? await imageHashFromBuffer(imgBuffer) : null;
+
             if (placeholder && realHash === placeholder) {
                 carImageCache.set(cacheKey, { url: null, until: Date.now() + 24 * 60 * 60 * 1000 });
-                debug.tried.push({ model, status: 'placeholder' });
                 continue;
             }
-            const exp = signedUrlExpiryMs(url);
-            const until = exp ? exp - 60000 : Date.now() + 60 * 60 * 1000;
-            carImageCache.set(cacheKey, { url, until });
-            debug.tried.push({ model, status: 'ok' });
-            return res.json({ success: true, url, debug });
+
+            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
+            const filePath = `images/${fileName}`;
+            const rawGithubUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/${filePath}`;
+
+            const saved = await saveImageToGitHub(filePath, imgBuffer, `Add ${fileName}`);
+            const finalUrl = saved ? rawGithubUrl : signedUrl;
+
+            carImageCache.set(cacheKey, { url: finalUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
+            return res.json({ success: true, url: finalUrl, source: saved ? 'saved_to_github' : 'signed_url' });
         }
-        res.json({ success: true, url: null, debug });
+
+        res.json({ success: true, url: null });
     } catch (e) {
-        res.json({ success: true, url: null, debug: { error: String(e && e.message || e) } });
+        console.error('[CAR IMAGE ERROR]', e.message);
+        res.json({ success: true, url: null });
     }
 });
 
