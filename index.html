@@ -569,6 +569,12 @@
   .car-photo-wrap { display: none; margin: 14px auto 0; width: 100%; max-width: 340px; height: 180px; border-radius: 16px; overflow: hidden; background: rgba(15,23,42,.6); border: 1px solid rgba(56,189,248,.18); }
   .car-photo-wrap.show { display: block; }
   .car-photo-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .car-photo-ctrl { display: none; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px auto 0; max-width: 340px; }
+  .car-photo-ctrl.show { display: flex; }
+  .car-photo-btn { font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(56,189,248,.3); background: rgba(15,23,42,.6); color: #cbd5e1; cursor: pointer; }
+  .car-photo-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+  .car-photo-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; }
+  .car-photo-dot.active { outline: 2px solid #38bdf8; outline-offset: 2px; }
   .hero.has-car-photo .logo-3d-scene { width: 72px; height: 72px; margin: 8px auto 4px; }
   .hero.has-car-photo .brand-logo-container { width: 68px; height: 68px; padding: 8px; }
 </style>
@@ -683,6 +689,7 @@
         </div>
         <div class="spin-hint" data-i18n="spinHint">גרור את הלוגו לסיבוב</div>
         <div id="carPhotoWrap" class="car-photo-wrap"><img id="carPhoto" alt=""></div>
+        <div id="carPhotoCtrl" class="car-photo-ctrl"></div>
         <div class="car-name"><span id="heroName"></span></div>
         <div class="car-trim" id="heroTrim"></div>
 
@@ -2845,15 +2852,53 @@
   $('recallPlateInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchRecallPlate(); });
 
   /* ================= תמונת רכב (דרך השרת) ================= */
-  async function fetchCarImageUrl(plate) {
+  let photoPlate = '', photoView = null, photoColor = null;
+  const PHOTO_VIEWS = [['front34', '¾ קדמי'], ['front', 'קדמי'], ['side', 'צד'], ['rear34', '¾ אחורי'], ['rear', 'אחורי'], ['front34-r', '¾ קדמי הפוך'], ['side-r', 'צד הפוך'], ['rear34-r', '¾ אחורי הפוך']];
+  const PHOTO_COLORS = [[null, 'מקורי', 'linear-gradient(135deg,#f59e0b,#3b82f6,#10b981)'], ['silver', 'כסף', '#c0c0c0'], ['black', 'שחור', '#111111'], ['grey', 'אפור', '#6b7280'], ['blue', 'כחול', '#2563eb'], ['red', 'אדום', '#dc2626'], ['white', 'לבן', '#f5f5f5']];
+  async function fetchCarImageUrl(plate, view, color) {
     try {
-      const r = await fetch(API_BASE + '/api/car-image/' + encodeURIComponent(plate));
+      const qs = new URLSearchParams();
+      if (view) qs.set('view', view);
+      if (color) qs.set('color', color);
+      const q = qs.toString() ? '?' + qs.toString() : '';
+      const r = await fetch(API_BASE + '/api/car-image/' + encodeURIComponent(plate) + q);
       const j = await r.json();
       return j && j.success && j.url ? j.url : null;
     } catch (e) { return null; }
   }
+  function renderPhotoControls(show) {
+    const box = $('carPhotoCtrl');
+    box.innerHTML = '';
+    if (!show) { box.classList.remove('show'); return; }
+    PHOTO_VIEWS.forEach(([v, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'car-photo-btn' + (photoView === v ? ' active' : '');
+      b.textContent = label;
+      b.onclick = () => changePhoto(v, photoColor);
+      box.appendChild(b);
+    });
+    PHOTO_COLORS.forEach(([c, label, bg]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.className = 'car-photo-dot' + (photoColor === c ? ' active' : '');
+      b.style.background = bg;
+      b.onclick = () => changePhoto(photoView, c);
+      box.appendChild(b);
+    });
+    box.classList.add('show');
+  }
+  async function changePhoto(view, color) {
+    photoView = view; photoColor = color;
+    const u = await fetchCarImageUrl(photoPlate, view, color);
+    if (u) showCarPhoto(u); // אם אין תמונה לשילוב הזה, נשארת התמונה הקודמת
+    renderPhotoControls(true);
+  }
   function showCarPhoto(url) {
     const wrap = $('carPhotoWrap'), img = $('carPhoto'), hero = $('hero');
+    renderPhotoControls(!!url);
     if (!url) {
       wrap.classList.remove('show');
       hero.classList.remove('has-car-photo');
@@ -2887,6 +2932,7 @@
 
     if (plate.length < 6) { err.textContent = t('errPlateLen'); err.style.display = 'block'; return; }
 
+    photoPlate = plate; photoView = null; photoColor = null;
     const photoPromise = fetchCarImageUrl(plate);
     loader.textContent = t('loading');
     loader.style.display = 'block';
