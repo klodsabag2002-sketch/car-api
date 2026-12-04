@@ -1295,7 +1295,7 @@ app.get('/api/cancelled/:plate', async (req, res) => {
     }
 });
 
-// ---------- תמונת רכב (שמירה אוטומטית ב-GitHub: car-api/images) ----------
+// ---------- תמונת רכב (שמירה אוטומטית למחשב הביתי: HOME_IMAGES_URL) ----------
 const CARIMAGES_BASE = 'https://carimagesapi.com';
 const carImageCache = new Map();
 const CARIMAGE_NEG_MS = 10 * 60 * 1000;
@@ -1336,56 +1336,43 @@ function countCarImageCall() {
     }
 }
 
-async function saveImageToGitHub(filePath, buffer, commitMessage) {
-    const token = process.env.IMAGES_GITHUB_TOKEN || process.env.GITHUB_TOKEN;
-    const owner = (process.env.GITHUB_OWNER || 'klodsabag2002-sketch').trim();
-    const repo = (process.env.GITHUB_REPO || 'car-api').trim();
-    if (!token) {
-        console.error('[GITHUB SAVE] חסר טוקן ב-Environment');
-        return false;
+async function saveImageToPC(fileName, buffer) {
+    const baseUrl = (process.env.HOME_IMAGES_URL || '').replace(/\/+$/, '');
+    if (!baseUrl) {
+        console.error('[PC SAVE] חסר HOME_IMAGES_URL ב-Environment');
+        return null;
     }
 
-    const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
-    const headers = {
-        'Authorization': `Bearer ${token.trim()}`,
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'Lohit-App'
-    };
-
     try {
-        const check = await fetch(apiUrl, { headers });
-        if (check.ok) {
-            console.log(`[GITHUB SAVE] הקובץ כבר קיים: ${owner}/${repo}/${filePath}`);
-            return true;
-        }
-
-        const putRes = await fetch(apiUrl, {
-            method: 'PUT',
-            headers,
+        const res = await fetch(`${baseUrl}/api/save-image`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-lookup-key': 'lohit_images_2026'
+            },
             body: JSON.stringify({
-                message: commitMessage,
-                content: buffer.toString('base64')
-            })
+                filename: fileName,
+                base64: buffer.toString('base64')
+            }),
+            signal: AbortSignal.timeout(8000)
         });
-        if (!putRes.ok) {
-            const errText = await putRes.text();
-            console.error(`[GITHUB PUT FAIL] ${putRes.status} (${owner}/${repo}/${filePath}):`, errText);
-            return false;
+        if (!res.ok) {
+            const errText = await res.text();
+            console.error(`[PC SAVE FAIL] ${res.status} (${fileName}):`, errText);
+            return null;
         }
-        console.log(`[GITHUB SAVE OK] נשמר בהצלחה: ${owner}/${repo}/${filePath}`);
-        return true;
+        console.log(`[PC SAVE OK] נשמר בהצלחה במחשב: ${fileName}`);
+        return `${baseUrl}/images/${fileName}`;
     } catch (e) {
-        console.error('[GITHUB SAVE ERROR]', e.message);
-        return false;
+        console.error('[PC SAVE ERROR]', e.message);
+        return null;
     }
 }
 
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
     const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
-    const owner = (process.env.GITHUB_OWNER || 'klodsabag2002-sketch').trim();
-    const repo = (process.env.GITHUB_REPO || 'car-api').trim();
+    const homeBase = (process.env.HOME_IMAGES_URL || '').replace(/\/+$/, '');
 
     if (!key || plate.length < 5 || plate.length > 9 || Number(plate) === 0) {
         return res.json({ success: true, url: null });
@@ -1427,25 +1414,26 @@ app.get('/api/car-image/:plate', async (req, res) => {
 
         const cleanSlug = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
-        // שלב 1: בדיקה אם אחת הווריאציות כבר שמורה ב-GitHub (0 קריאות API!)
+        // שלב 1: בדיקה אם אחת הווריאציות כבר שמורה בזיכרון או במחשב הביתי (0 קריאות API!)
         for (const model of candidates) {
             const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
-            const rawGithubUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/images/${fileName}`;
-
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until && hit.url) {
                 return res.json({ success: true, url: hit.url, source: 'memory_cache' });
             }
 
-            const ghCheck = await fetch(rawGithubUrl, { method: 'HEAD' }).catch(() => null);
-            if (ghCheck && ghCheck.ok) {
-                carImageCache.set(cacheKey, { url: rawGithubUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
-                return res.json({ success: true, url: rawGithubUrl, source: 'github_cache' });
+            if (homeBase) {
+                const localImageUrl = `${homeBase}/images/${fileName}`;
+                const pcCheck = await fetch(localImageUrl, { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => null);
+                if (pcCheck && pcCheck.ok) {
+                    carImageCache.set(cacheKey, { url: localImageUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
+                    return res.json({ success: true, url: localImageUrl, source: 'home_pc_cache' });
+                }
             }
         }
 
-        // שלב 2: אם לא קיים ב-GitHub - פונים ל-CarImagesAPI ושומרים אוטומטית ב-GitHub
+        // שלב 2: אם לא קיים במחשב הביתי - פונים ל-CarImagesAPI ושומרים אוטומטית למחשב
         for (const model of candidates) {
             const cacheKey = [make, model, year].join('|');
             const hit = carImageCache.get(cacheKey);
@@ -1478,14 +1466,11 @@ app.get('/api/car-image/:plate', async (req, res) => {
             }
 
             const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
-            const filePath = `images/${fileName}`;
-            const rawGithubUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/${filePath}`;
-
-            const saved = await saveImageToGitHub(filePath, imgBuffer, `Add ${fileName}`);
-            const finalUrl = saved ? rawGithubUrl : signedUrl;
+            const savedUrl = await saveImageToPC(fileName, imgBuffer);
+            const finalUrl = savedUrl || signedUrl;
 
             carImageCache.set(cacheKey, { url: finalUrl, until: Date.now() + 24 * 60 * 60 * 1000 });
-            return res.json({ success: true, url: finalUrl, source: saved ? 'saved_to_github' : 'signed_url' });
+            return res.json({ success: true, url: finalUrl, source: savedUrl ? 'saved_to_pc' : 'signed_url' });
         }
 
         res.json({ success: true, url: null });
