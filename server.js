@@ -1295,6 +1295,69 @@ app.get('/api/cancelled/:plate', async (req, res) => {
     }
 });
 
+// ---------- תמונת רכב (carimagesapi, כתובת חתומה) ----------
+// השרת שומר בזיכרון רק את הכתובת החתומה, עד שהיא פוגה. התמונה עצמה לא נשמרת אצלנו.
+const CARIMAGES_BASE = 'https://carimagesapi.com';
+const carImageCache = new Map();
+const CARIMAGE_NEG_MS = 10 * 60 * 1000;
+let carImageCalls = { month: '', count: 0 };
+
+function countCarImageCall() {
+    const month = new Date().toISOString().slice(0, 7);
+    if (carImageCalls.month !== month) carImageCalls = { month, count: 0 };
+    carImageCalls.count++;
+    if (carImageCalls.count % 100 === 0) {
+        console.log(`[CAR IMAGE] קריאות לספק החודש (לפי השרת): ${carImageCalls.count} מתוך 5000`);
+    }
+}
+
+function signedUrlExpiryMs(url) {
+    const m = /[?&]expires=(\d+)/.exec(url);
+    return m ? Number(m[1]) * 1000 : null;
+}
+
+app.get('/api/car-image/:plate', async (req, res) => {
+    const plate = req.params.plate.replace(/\D/g, '');
+    const key = process.env.CARIMAGES_KEY;
+    if (!key || plate.length < 5 || plate.length > 9 || Number(plate) === 0) {
+        return res.json({ success: true, url: null });
+    }
+    try {
+        const localCar = await fetchLocalTable('registry_full', plate);
+        const car = localCar ? localCar[0] : await fetchCarRecord(plate);
+        if (!car) return res.json({ success: true, url: null });
+
+        const hebMake = String(car.tozeret_nm || '');
+        let make = null;
+        for (const [he, en] of Object.entries(HE_MAKE_ALIASES)) {
+            if (hebMake.includes(he)) { make = en; break; }
+        }
+        const model = toText(car.kinuy_mishari) || toText(car.degem_nm);
+        const year = toText(car.shnat_yitzur);
+        if (!make || !model || !year) return res.json({ success: true, url: null });
+
+        const cacheKey = [make, model, year].join('|');
+        const hit = carImageCache.get(cacheKey);
+        if (hit && Date.now() < hit.until) return res.json({ success: true, url: hit.url });
+
+        countCarImageCall();
+        const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
+        const r = await fetch(`${CARIMAGES_BASE}/api/v1/signed-url?${qs}`, { signal: AbortSignal.timeout(5000) });
+        const j = r.ok ? await r.json() : null;
+        const url = j && typeof j.url === 'string' ? j.url : null;
+        if (!url) {
+            carImageCache.set(cacheKey, { url: null, until: Date.now() + CARIMAGE_NEG_MS });
+            return res.json({ success: true, url: null });
+        }
+        const exp = signedUrlExpiryMs(url);
+        const until = exp ? exp - 60000 : Date.now() + 60 * 60 * 1000;
+        carImageCache.set(cacheKey, { url, until });
+        res.json({ success: true, url });
+    } catch (e) {
+        res.json({ success: true, url: null });
+    }
+});
+
 // ===== עדכון אפליקציה =====
 // מספר הגרסה האחרונה שזמינה בגוגל פליי. מעדכנים כאן רק אחרי שהבנייה החדשה כבר זמינה בחנות.
 // 0 = אין באנר עדכון.
