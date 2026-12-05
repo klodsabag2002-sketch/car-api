@@ -1470,6 +1470,31 @@ async function providerYearCovered(key, make, model, year) {
     } catch (e) { return null; }
 }
 
+// מחזיר את תווית הדור שהשנה נמצאת בו, למשל "2020-2024" או "2020-now".
+// אם לא ניתן לזהות דור (או שהשנה לא מכוסה) מחזיר null, ואז משתמשים בשנה כרגיל.
+async function generationLabel(key, make, model, year) {
+    try {
+        const y = Number(year);
+        if (!y) return null;
+        const ck = [make, model].join('|').toLowerCase();
+        let entry = carYearCache.get(ck);
+        if (!entry || Date.now() > entry.until) {
+            const r = await fetch(`${CARIMAGES_BASE}/api/v1/makes/${encodeURIComponent(make)}/models/${encodeURIComponent(model)}?api_key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(5000) });
+            if (!r.ok) return null;
+            const j = await r.json();
+            const gens = Array.isArray(j) ? j : (j.generations || j.data || []);
+            entry = { gens, until: Date.now() + 24 * 60 * 60 * 1000 };
+            carYearCache.set(ck, entry);
+        }
+        const g = entry.gens.find(g => {
+            const from = Number(g.year_start), to = g.year_end == null ? Infinity : Number(g.year_end);
+            return y >= from && y <= to;
+        });
+        if (!g) return null;
+        return `${g.year_start}-${g.year_end == null ? 'now' : g.year_end}`;
+    } catch (e) { return null; }
+}
+
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
     const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
@@ -1517,8 +1542,9 @@ app.get('/api/car-image/:plate', async (req, res) => {
 
         // שלב 1: בדיקה אם אחת הווריאציות כבר שמורה בזיכרון או במחשב הביתי (0 קריאות API!)
         for (const model of candidates) {
-            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
-            const cacheKey = [make, model, year].join('|');
+            const label = (await generationLabel(key, make, model, year)) || String(year);
+            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${label}.webp`;
+            const cacheKey = [make, model, label].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until && hit.url) {
                 console.log(`[CAR IMAGE HIT] memory_cache: ${fileName}`);
@@ -1538,7 +1564,8 @@ app.get('/api/car-image/:plate', async (req, res) => {
 
         // שלב 2: אם לא קיים במחשב הביתי - פונים ל-CarImagesAPI ושומרים אוטומטית למחשב
         for (const model of candidates) {
-            const cacheKey = [make, model, year].join('|');
+            const label = (await generationLabel(key, make, model, year)) || String(year);
+            const cacheKey = [make, model, label].join('|');
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until && !hit.url) continue;
 
@@ -1576,7 +1603,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
                 continue;
             }
 
-            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${year}.webp`;
+            const fileName = `${cleanSlug(make)}_${cleanSlug(model)}_${label}.webp`;
             const savedUrl = await saveImageToPC(fileName, imgBuffer);
             const finalUrl = savedUrl || signedUrl;
 
