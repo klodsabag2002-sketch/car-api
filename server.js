@@ -1438,6 +1438,7 @@ function buildSmartModelCandidates(make, kinuy, degem, trim) {
     // 5. כללי לכל הרכבים: הדגם הנקי המלא, ואחריו המילה הראשונה הנקייה (למשל "Leon" מתוך "Leon FR")
     add(primary);
     if (firstToken && firstToken.length >= 2) add(firstToken);
+    if (trim) add(trim);
     if (kinuy) add(kinuy);
 
     // מגבילים ל-3 מועמדים הכי מדויקים כדי לשמור על מכסת הקריאות
