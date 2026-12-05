@@ -1445,6 +1445,31 @@ function buildSmartModelCandidates(make, kinuy, degem, trim) {
     return out.slice(0, 3);
 }
 
+// בודק בקטלוג של הספק אם השנה נמצאת בטווח של אחד הדורות של הדגם.
+// מחזיר true/false, או null אם לא ניתן לבדוק (אז ממשיכים כרגיל)
+const carYearCache = new Map();
+async function providerYearCovered(key, make, model, year) {
+    try {
+        const y = Number(year);
+        if (!y) return null;
+        const ck = [make, model].join('|').toLowerCase();
+        let entry = carYearCache.get(ck);
+        if (!entry || Date.now() > entry.until) {
+            const r = await fetch(`${CARIMAGES_BASE}/api/v1/makes/${encodeURIComponent(make)}/models/${encodeURIComponent(model)}?api_key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(5000) });
+            if (!r.ok) return null;
+            const j = await r.json();
+            const gens = Array.isArray(j) ? j : (j.generations || j.data || []);
+            entry = { gens, until: Date.now() + 24 * 60 * 60 * 1000 };
+            carYearCache.set(ck, entry);
+        }
+        if (!entry.gens.length) return null;
+        return entry.gens.some(g => {
+            const from = Number(g.year_start), to = g.year_end == null ? Infinity : Number(g.year_end);
+            return y >= from && y <= to;
+        });
+    } catch (e) { return null; }
+}
+
 app.get('/api/car-image/:plate', async (req, res) => {
     const plate = req.params.plate.replace(/\D/g, '');
     const key = process.env.CARIMAGES_KEY || process.env.CAR_IMAGES_KEY;
@@ -1517,6 +1542,12 @@ app.get('/api/car-image/:plate', async (req, res) => {
             const hit = carImageCache.get(cacheKey);
             if (hit && Date.now() < hit.until && !hit.url) continue;
 
+            const covered = await providerYearCovered(key, make, model, year);
+            if (covered === false) {
+                console.log(`[CAR IMAGE YEAR] ${make} ${model} ${year} לא מכוסה אצל הספק`);
+                carImageCache.set(cacheKey, { url: null, until: Date.now() + 24 * 60 * 60 * 1000 });
+                continue;
+            }
             countCarImageCall();
             console.log(`[CAR IMAGE QUERY] make="${make}" model="${model}" year="${year}"`);
             const qs = new URLSearchParams({ api_key: key, make, model, year }).toString();
