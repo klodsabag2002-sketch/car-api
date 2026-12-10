@@ -585,7 +585,7 @@
   html, body { overflow-x: clip; }
   .topbar { position: -webkit-sticky; position: sticky; top: 0; }
   /* תיקון: באפליקציה (מצב מסך מלא מקצה לקצה) הכותרת יורדת מתחת לשורת הסטטוס */
-  html.in-app .topbar { padding-top: max(env(safe-area-inset-top, 0px), 28px); }
+  html.in-app .topbar { height: auto; min-height: 58px; padding-top: max(env(safe-area-inset-top, 0px), 48px); padding-bottom: 8px; align-items: flex-end; }
 </style>
 <link rel="stylesheet" href="accessibility.css">
 </head>
