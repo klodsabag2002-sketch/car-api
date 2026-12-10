@@ -577,22 +577,21 @@
 <body>
 <a class="skip-link" href="#homeHero">דלג לתוכן</a>
 <style>
-#appUpdate{display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
-#appUpdate.show{display:flex}
-#appUpdate .au-card{width:100%;max-width:320px;background:#0f172a;border:1px solid #38bdf8;border-radius:20px;padding:24px 20px 20px;text-align:center;color:#e2e8f0;box-shadow:0 0 18px rgba(56,189,248,.55),0 0 42px rgba(56,189,248,.28)}
-#appUpdate .au-logo{width:84px;height:84px;margin:0 auto 14px;border-radius:20px;overflow:hidden;box-shadow:0 0 22px rgba(56,189,248,.6)}
-#appUpdate .au-logo img{width:100%;height:100%;object-fit:cover;display:block}
-#appUpdate .au-title{font-size:18px;font-weight:bold;color:#fff;margin-bottom:6px}
-#appUpdate .au-text{font-size:14px;color:#94a3b8;line-height:1.5;margin-bottom:16px}
-#appUpdate .au-btn{display:block;width:100%;box-sizing:border-box;background:#0284c7;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 14px;border-radius:12px;box-shadow:0 0 14px rgba(56,189,248,.5)}
+#appUpdate{display:none;margin:12px auto 0;max-width:720px;padding:0 16px;box-sizing:border-box}
+#appUpdate.show{display:block}
+#appUpdate .au-card{background:#111b2e;border:1px solid #1e3a5f;border-right:4px solid #f7d13a;border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px;color:#e2e8f0}
+#appUpdate .au-title{font-size:16px;font-weight:bold;color:#fff}
+#appUpdate .au-text{font-size:13px;margin-top:3px;color:#94a3b8;line-height:1.4}
+#appUpdate .au-btn{flex:0 0 auto;background:#f7d13a;color:#0b1220;text-decoration:none;font-weight:bold;font-size:14px;padding:9px 14px;border-radius:8px}
 #appUpdate .au-btn:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}
 </style>
-<div id="appUpdate" role="dialog" aria-live="polite" aria-label="יש עדכון זמין">
+<div id="appUpdate" role="status" aria-live="polite">
   <div class="au-card">
-    <div class="au-logo"><img src="logos/lohit.jpg" alt=""></div>
-    <div class="au-title">יש עדכון זמין</div>
-    <div class="au-text">נשמח גם אם תוכלו לדרג אותנו</div>
-    <a class="au-btn" id="appUpdateLink" href="#">עדכן עכשיו</a>
+    <div style="flex:1;min-width:0">
+      <div class="au-title">גרסה חדשה זמינה</div>
+      <div class="au-text">עדכן לגרסה האחרונה כדי ליהנות משיפורים ותיקונים</div>
+    </div>
+    <a class="au-btn" id="appUpdateLink" href="#">עדכון</a>
   </div>
 </div>
 <div class="phone">
