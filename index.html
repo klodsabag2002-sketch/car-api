@@ -31,6 +31,16 @@
   } catch (e) {}
 })();
 </script>
+<script>
+// תיקון: מסמן את הדף כשהוא רץ בתוך האפליקציה, כדי שה-CSS של הכותרת ייכנס לתוקף
+(function () {
+  try {
+    if (window.AndroidAPI || new URLSearchParams(location.search).has('appv')) {
+      document.documentElement.classList.add('in-app');
+    }
+  } catch (e) {}
+})();
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   .nick-note { font-size:0.85rem; color:#c7d2e0; margin:8px 0 0; }
@@ -574,6 +584,8 @@
   /* תיקון: שמירת הכותרת העליונה במקומה בזמן גלילה */
   html, body { overflow-x: clip; }
   .topbar { position: -webkit-sticky; position: sticky; top: 0; }
+  /* תיקון: באפליקציה (מצב מסך מלא מקצה לקצה) הכותרת יורדת מתחת לשורת הסטטוס */
+  html.in-app .topbar { padding-top: max(env(safe-area-inset-top, 0px), 28px); }
 </style>
 <link rel="stylesheet" href="accessibility.css">
 </head>
