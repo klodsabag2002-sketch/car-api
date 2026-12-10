@@ -1622,7 +1622,7 @@ app.get('/api/car-image/:plate', async (req, res) => {
 // ===== עדכון אפליקציה =====
 // מספר הגרסה האחרונה שזמינה בגוגל פליי. מעדכנים כאן רק אחרי שהבנייה החדשה כבר זמינה בחנות.
 // 0 = אין באנר עדכון.
-const APP_LATEST_VERSION = 6;
+const APP_LATEST_VERSION = 0;
 const APP_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.lohit.carsearch';
 // יד = בעלות פרטית עם משך זמן (חודש או יותר). סוחר לא נחשב יד, וגם בעלות של 0 חודשים לא נחשבת.
 // החישוב זהה לטבלה באתר: אותו מיון, והמשך הבעלות הוא עד הבעלים הבא (או היום).
