@@ -34,6 +34,10 @@
   .legend { font-size:12px; color:var(--muted); margin:14px 0; line-height:1.8; }
   .note { font-size:12px; color:var(--muted); border-top:1px solid rgba(56,189,248,.15); margin-top:16px; padding-top:12px; line-height:1.7; }
   .empty { color:var(--muted); text-align:center; padding:24px 0; }
+  /* תיקון: באפליקציה הכותרת יורדת מתחת לשורת הסטטוס */
+  html.in-app .topbar { padding-top: max(env(safe-area-inset-top, 0px), 48px); }
+  /* תיקון: במצב אופקי הדף מתפרס על כל רוחב המסך */
+  @media (orientation: landscape) { .wrap { max-width:100%; } }
 </style>
 </head>
 <body>
@@ -142,6 +146,16 @@
     <symbol id="drowsy" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="17"/><path d="M15 21q3 3 6 0M27 21q3 3 6 0"/><path d="M17 32q7-5 14 0"/></g></symbol>
   </defs>
 </svg>
+<script>
+// תיקון: מסמן את הדף כשהוא רץ בתוך האפליקציה
+(function () {
+  try {
+    if (window.AndroidAPI || new URLSearchParams(location.search).has('appv')) {
+      document.documentElement.classList.add('in-app');
+    }
+  } catch (e) {}
+})();
+</script>
 <script>
 // הסברים כלליים. צריך לאמת מול ספר הרכב לפני הפרסום
 const LIGHTS = [
