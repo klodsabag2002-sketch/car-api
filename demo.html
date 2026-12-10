@@ -590,6 +590,23 @@
   .swapOut { animation: swapOut .4s ease forwards; }
   .rem-row { padding: 10px; border-radius: 12px; background: rgba(3,7,18,.5); margin-top: 6px; color: #e2e8f0; font-size: 14px; }
 </style>
+<style>
+  /* תיקון: באפליקציה שורת הכפתורים יורדת מתחת לשורת הסטטוס (מסך מלא מקצה לקצה) */
+  html.in-app .wrap { padding-top: max(env(safe-area-inset-top, 0px), 48px); }
+  /* תיקון: במצב אופקי הדמו מתפרס על כל רוחב המסך */
+  @media (orientation: landscape) {
+    .wrap { max-width: 100%; }
+    .stage { width: 940px; height: 400px; }
+    .device { width: 620px; height: 340px; border-radius: 34px; }
+    .robot { left: 690px; top: 210px; }
+    .bubble { left: 640px; top: 0; width: 280px; }
+    #app .phone { max-width: 100%; }
+  }
+</style>
+<script>
+  /* זיהוי האפליקציה: מוסיף סימון לעמוד כדי שהרווח העליון ייכנס לתוקף */
+  try { if (window.AndroidAPI || new URLSearchParams(location.search).has('appv')) document.documentElement.classList.add('in-app'); } catch (e) {}
+</script>
 </head>
 <body class="demo">
 <div class="wrap">
@@ -985,11 +1002,13 @@
   /* ---- התאמת גודל: המסך נכנס לרוחב הטלפון ---- */
   function fit() {
     const W = $('fit').clientWidth;
-    const H = Math.max(260, window.innerHeight - 110);
-    const s = Math.min(1, W / 600, H / 680);
+    const land = window.innerWidth > window.innerHeight;
+    const H = Math.max(260, window.innerHeight - (land ? 120 : 110));
+    const SW = stage.offsetWidth, SH = stage.offsetHeight;
+    const s = Math.min(1, W / SW, H / SH);
     stage.style.transform = 'scale(' + s + ')';
-    stage.style.left = ((W - 600 * s) / 2) + 'px';
-    $('fit').style.height = (680 * s) + 'px';
+    stage.style.left = ((W - SW * s) / 2) + 'px';
+    $('fit').style.height = (SH * s) + 'px';
   }
   window.addEventListener('resize', fit);
 
