@@ -24,6 +24,10 @@
   .item span { color:#94a3b8; font-size:12.5px; }
   .del { background:transparent; border:1px solid #ef4444; color:#fca5a5; border-radius:10px; padding:7px 12px; cursor:pointer; font-family:inherit; font-weight:700; }
   .empty { color:#94a3b8; font-size:13px; text-align:center; padding:8px 0; }
+  /* תיקון: באפליקציה הכותרת יורדת מתחת לשורת הסטטוס */
+  html.in-app .topbar { padding-top: max(env(safe-area-inset-top, 0px), 48px); }
+  /* תיקון: במצב אופקי הדף מתפרס על כל רוחב המסך */
+  @media (orientation: landscape) { .wrap { max-width:100%; } }
 </style>
 </head>
 <body>
@@ -64,6 +68,8 @@ const VAPID_PUBLIC = 'BFC039BfJ-vgSs3E0tNM5KNkjbGwVNaXZbbznECMUWzUH1FIe3T7hDXfxl
 const KEY = 'myReminders';
 // true כשהדף נפתח בתוך האפליקציה: ההתראות נקבעות אז בטלפון עצמו דרך AndroidAPI
 const NATIVE = typeof AndroidAPI !== 'undefined' && !!AndroidAPI && typeof AndroidAPI.scheduleNotification === 'function';
+// תיקון: מסמן את הדף כשהוא רץ בתוך האפליקציה, כדי שה-CSS של הכותרת ייכנס לתוקף
+if (NATIVE || new URLSearchParams(location.search).has('appv')) document.documentElement.classList.add('in-app');
 const OFFSETS = [30, 14, 7, 0];
 const KINDS = [
   { key: 'test', field: 'testDate', label: 'הטסט' },
