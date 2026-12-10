@@ -586,15 +586,13 @@
 #appUpdate .au-text{font-size:14px;color:#94a3b8;line-height:1.5;margin-bottom:16px}
 #appUpdate .au-btn{display:block;width:100%;box-sizing:border-box;background:#0284c7;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 14px;border-radius:12px;box-shadow:0 0 14px rgba(56,189,248,.5)}
 #appUpdate .au-btn:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}
-#appUpdate .au-later{display:block;width:100%;box-sizing:border-box;margin-top:10px;background:none;border:none;color:#94a3b8;font-size:14px;padding:8px;cursor:pointer}
 </style>
 <div id="appUpdate" role="dialog" aria-live="polite" aria-label="יש עדכון זמין">
   <div class="au-card">
-    <div class="au-logo"><img src="logos/lohait.jpg" alt=""></div>
+    <div class="au-logo"><img src="logos/lohit.jpg" alt=""></div>
     <div class="au-title">יש עדכון זמין</div>
     <div class="au-text">נשמח גם אם תוכלו לדרג אותנו</div>
     <a class="au-btn" id="appUpdateLink" href="#">עדכן עכשיו</a>
-    <button type="button" class="au-later" id="appUpdateLater">אחר כך</button>
   </div>
 </div>
 <div class="phone">
@@ -3669,18 +3667,10 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || !d.latest || installed >= d.latest) return;
-        var seen = null;
-        try { seen = localStorage.getItem('appUpdateDismissed'); } catch (e) {}
-        if (seen === String(d.latest)) return;
         var box = document.getElementById('appUpdate');
         var link = document.getElementById('appUpdateLink');
-        var later = document.getElementById('appUpdateLater');
-        if (!box || !link || !later) return;
+        if (!box || !link) return;
         link.href = d.url || '#';
-        later.onclick = function () {
-          try { localStorage.setItem('appUpdateDismissed', String(d.latest)); } catch (e) {}
-          box.classList.remove('show');
-        };
         box.classList.add('show');
       })
       .catch(function () {});
