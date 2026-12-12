@@ -618,26 +618,41 @@
   <!-- Home -->
   <div id="homeHero" class="home-hero">
     <span class="hero-pill" data-i18n="heroPill">מידע רכב מקיף</span>
+    <h1 class="hero-h1" data-i18n="heroH1">מחפשים מידע על רכב?</h1>
+    <p class="hero-sub" data-i18n="heroSub">קבלו את כל המידע שאתם צריכים על כל רכב בישראל במקום אחד – היסטוריה, רישוי, אבזור, בטיחות ומידע טכני.</p>
+  </div>
+
+  <div class="search-box">
+    <div class="plate">
+      <div class="strip"><span class="flag">✡</span><span class="il">IL</span><span class="he" data-i18n="plateCountry">ישראל</span></div>
+      <input type="text" id="plateInput" inputmode="numeric" data-i18n-ph="plateHint" placeholder="הקלד מספר רכב" autocomplete="off">
+      <button id="searchBtn" data-i18n="searchBtn">חפש</button>
+    </div>
+    <div id="loader" class="msg" data-i18n="loading">מחפש במאגר משרד התחבורה...</div>
+    <div id="errorMsg" class="msg err"></div>
+    <div id="candidatesList" class="candidates"></div>
+  </div>
+
   <!-- בלוק דירוג: מוצג מעל הכותרת בדף הבית -->
-  <div id="ratingScene" style="max-width:380px;margin:12px auto 4px;background:#050814;padding:1rem;direction:rtl;border-radius:12px;zoom:0.55;">
+  <div id="ratingScene" style="width:100%;margin:10px 0 4px;background:#050814;padding:.5rem;direction:rtl;border-radius:12px;zoom:0.6;">
     <style>
       .wc-wrap{position:relative;padding:3px;border-radius:22px;background:conic-gradient(from var(--wca,0deg),#ff4fd8,#00e5ff,#7cff6b,#ffd54f,#ff4fd8);animation:wcSpin 4s linear infinite;box-shadow:0 0 26px rgba(255,79,216,.4),0 0 38px rgba(0,229,255,.3);}
       @property --wca{syntax:'<angle>';inherits:false;initial-value:0deg;}
       @keyframes wcSpin{to{--wca:360deg}}
-      .wc-card{position:relative;overflow:hidden;border-radius:19px;padding:20px 16px 0;text-align:center;background:linear-gradient(160deg,#241b5c 0%,#0b1540 45%,#2a0f4d 100%);}
-      .wc-title{font-size:22px;font-weight:500;background:linear-gradient(90deg,#ff4fd8,#ffd54f,#7cff6b,#00e5ff,#ff4fd8);background-size:300% auto;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(255,255,255,.45));animation:wcRain 3s linear infinite;}
+      .wc-card{position:relative;overflow:hidden;border-radius:19px;padding:12px 12px 0;text-align:center;background:linear-gradient(160deg,#241b5c 0%,#0b1540 45%,#2a0f4d 100%);}
+      .wc-title{font-size:18px;font-weight:500;background:linear-gradient(90deg,#ff4fd8,#ffd54f,#7cff6b,#00e5ff,#ff4fd8);background-size:300% auto;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(255,255,255,.45));animation:wcRain 3s linear infinite;}
       @keyframes wcRain{to{background-position:300% center}}
-      .wc-stars{position:relative;height:50px;}
-      .wc-stars span{position:absolute;top:4px;font-size:30px;line-height:1;color:#ffd54f;text-shadow:0 0 12px #ffb300,0 0 22px #ff4fd8;animation:wcPop 2.4s ease-in-out infinite;}
+      .wc-stars{position:relative;height:24px;}
+      .wc-stars span{position:absolute;top:0;font-size:22px;line-height:1;color:#ffd54f;text-shadow:0 0 12px #ffb300,0 0 22px #ff4fd8;animation:wcPop 2.4s ease-in-out infinite;}
       .wc-stars span:nth-child(1){left:calc(50% - 92px);animation-delay:0s}
       .wc-stars span:nth-child(2){left:calc(50% - 54px);animation-delay:.3s;color:#00e5ff;text-shadow:0 0 12px #00e5ff}
       .wc-stars span:nth-child(3){left:calc(50% - 16px);animation-delay:.6s;font-size:38px;color:#ff4fd8;text-shadow:0 0 14px #ff4fd8,0 0 26px #fff}
       .wc-stars span:nth-child(4){left:calc(50% + 22px);animation-delay:.9s;color:#7cff6b;text-shadow:0 0 12px #7cff6b}
       .wc-stars span:nth-child(5){left:calc(50% + 60px);animation-delay:1.2s;color:#ffd54f}
       @keyframes wcPop{0%{transform:scale(1) rotate(0deg);opacity:.4}12%{transform:scale(1.5) rotate(-22deg);opacity:1}30%,100%{transform:scale(1) rotate(0deg);opacity:.5}}
-      .wc-text{font-size:15px;line-height:1.8;color:#ffffff;text-shadow:0 0 8px rgba(0,229,255,.95),0 0 18px rgba(255,79,216,.6);margin:8px 0 14px;}
+      .wc-text{font-size:13px;line-height:1.6;color:#ffffff;text-shadow:0 0 8px rgba(0,229,255,.95),0 0 18px rgba(255,79,216,.6);margin:6px 0 10px;}
       .wc-btnwrap{position:relative;z-index:2;}
-      .wc-btn{position:relative;overflow:hidden;display:inline-block;background:linear-gradient(90deg,#ff4fd8,#7c4dff,#00e5ff);background-size:200% auto;color:#fff;text-decoration:none;font-size:16px;font-weight:500;padding:12px 24px;border-radius:999px;text-shadow:0 0 8px rgba(255,255,255,.9);animation:wcBtnG 1.8s infinite,wcGrad 3s linear infinite;}
+      .wc-btn{position:relative;overflow:hidden;display:inline-block;background:linear-gradient(90deg,#ff4fd8,#7c4dff,#00e5ff);background-size:200% auto;color:#fff;text-decoration:none;font-size:20px;font-weight:500;padding:14px 34px;border-radius:999px;text-shadow:0 0 8px rgba(255,255,255,.9);animation:wcBtnG 1.8s infinite,wcGrad 3s linear infinite;}
       .wc-btn::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(120deg,transparent,rgba(255,255,255,.7),transparent);animation:wcShine 2.6s infinite;}
       @keyframes wcBtnG{0%,100%{box-shadow:0 0 10px rgba(255,79,216,.6)}50%{box-shadow:0 0 30px rgba(0,229,255,.9)}}
       @keyframes wcGrad{to{background-position:200% center}}
@@ -704,11 +719,11 @@
           <a class="wc-btn" href="https://play.google.com/store/apps/details?id=com.lohit.carsearch" target="_blank" rel="noopener">דרגו אותנו בגוגל פליי</a>
         </div>
         <div class="wc-sky">
-          <div class="wc-bldg" style="left:0;width:24%;height:44px"><div class="wc-win" style="left:20%;top:8px"></div><div class="wc-win off" style="left:60%;top:8px"></div><div class="wc-win" style="left:20%;top:22px"></div></div>
-          <div class="wc-bldg" style="left:24%;width:18%;height:34px"><div class="wc-win off" style="left:40%;top:8px"></div></div>
-          <div class="wc-bldg" style="left:42%;width:22%;height:50px"><div class="wc-win" style="left:20%;top:8px"></div><div class="wc-win" style="left:60%;top:8px"></div><div class="wc-win off" style="left:20%;top:24px"></div></div>
+          <div class="wc-bldg" style="left:0;width:24%;height:46px"><div class="wc-win off" style="left:4.5%;top:8px"></div><div class="wc-win" style="left:16.5%;top:8px"></div><div class="wc-win" style="left:4.5%;top:20px"></div><div class="wc-win" style="left:16.5%;top:20px"></div><div class="wc-win" style="left:4.5%;top:32px"></div><div class="wc-win off" style="left:16.5%;top:32px"></div></div>
+          <div class="wc-bldg" style="left:24%;width:18%;height:36px"><div class="wc-win off" style="left:27.0%;top:8px"></div><div class="wc-win" style="left:36.0%;top:8px"></div><div class="wc-win" style="left:27.0%;top:20px"></div><div class="wc-win" style="left:36.0%;top:20px"></div></div>
+          <div class="wc-bldg" style="left:42%;width:22%;height:52px"><div class="wc-win off" style="left:46.0%;top:8px"></div><div class="wc-win" style="left:57.0%;top:8px"></div><div class="wc-win" style="left:46.0%;top:20px"></div><div class="wc-win" style="left:57.0%;top:20px"></div><div class="wc-win" style="left:46.0%;top:32px"></div><div class="wc-win off" style="left:57.0%;top:32px"></div><div class="wc-win" style="left:46.0%;top:44px"></div><div class="wc-win" style="left:57.0%;top:44px"></div></div>
           <div class="wc-tree" style="left:66%;bottom:6px"></div><div class="wc-trunk" style="left:calc(66% + 6px);bottom:0"></div>
-          <div class="wc-bldg" style="left:80%;width:20%;height:40px"><div class="wc-win off" style="left:30%;top:10px"></div><div class="wc-win" style="left:60%;top:10px"></div></div>
+          <div class="wc-bldg" style="left:80%;width:20%;height:42px"><div class="wc-win off" style="left:83.5%;top:8px"></div><div class="wc-win" style="left:93.5%;top:8px"></div><div class="wc-win" style="left:83.5%;top:20px"></div><div class="wc-win" style="left:93.5%;top:20px"></div><div class="wc-win" style="left:83.5%;top:32px"></div><div class="wc-win off" style="left:93.5%;top:32px"></div></div>
           <div class="wc-pole" style="left:90%;bottom:0"></div>
           <div class="wc-arm" style="left:calc(90% - 12px);top:4px;width:14px"></div>
           <div class="wc-lamp" style="left:calc(90% - 14px);top:6px"></div>
@@ -750,21 +765,6 @@
       </div>
     </div>
   </div>
-    <h1 class="hero-h1" data-i18n="heroH1">מחפשים מידע על רכב?</h1>
-    <p class="hero-sub" data-i18n="heroSub">קבלו את כל המידע שאתם צריכים על כל רכב בישראל במקום אחד – היסטוריה, רישוי, אבזור, בטיחות ומידע טכני.</p>
-  </div>
-
-  <div class="search-box">
-    <div class="plate">
-      <div class="strip"><span class="flag">✡</span><span class="il">IL</span><span class="he" data-i18n="plateCountry">ישראל</span></div>
-      <input type="text" id="plateInput" inputmode="numeric" data-i18n-ph="plateHint" placeholder="הקלד מספר רכב" autocomplete="off">
-      <button id="searchBtn" data-i18n="searchBtn">חפש</button>
-    </div>
-    <div id="loader" class="msg" data-i18n="loading">מחפש במאגר משרד התחבורה...</div>
-    <div id="errorMsg" class="msg err"></div>
-    <div id="candidatesList" class="candidates"></div>
-  </div>
-
   <div id="recallView" style="display:none;padding:16px 14px 30px;">
     <div class="compare-banner">
       <h2>🔧 בדיקת ריקולים</h2>
